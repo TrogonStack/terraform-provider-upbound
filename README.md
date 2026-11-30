@@ -1,25 +1,39 @@
-# terraform-provider-upbound
+# Terraform provider for Upbound
 
-**A template Terraform provider.** It ships an empty provider configuration, a retrying HTTP client, and no resources or data sources yet. It builds, lints, and tests green out of the box, and is meant to be copied, not used directly.
+Manage Upbound package repositories, teams, robots, team memberships and repository permissions with Terraform or OpenTofu.
 
-**Resources are added one at a time, as they are needed.** This template exists so a new provider repository starts from working tooling (mise tasks, CI, release automation, linting) instead of from a blank directory.
+## Configuration
 
-## Provider configuration
+Load an Upbound organization administrator's personal access token into `UPBOUND_TOKEN` through your secret-management workflow, then configure the provider:
 
 ```hcl
+terraform {
+  required_providers {
+    upbound = {
+      source = "TrogonStack/upbound"
+    }
+  }
+}
+
 provider "upbound" {}
 ```
 
+Publishing robot tokens grant package registry access. Management authentication uses a personal access token whose authority follows its user account. Provider credentials are supplied separately from resources; robot resources manage metadata and do not generate publishing tokens.
+
 ## Resources
 
-None yet.
+| Resource | Managed object |
+|---|---|
+| `upbound_repository` | Package repository visibility and Marketplace publishing settings |
+| `upbound_team` | Organization team |
+| `upbound_robot` | Robot account metadata |
+| `upbound_robot_team_membership` | One robot-to-team relationship |
+| `upbound_repository_permission` | One team's permission on a package repository |
 
-## Using this template
+Import existing objects before applying configuration that adopts them. Relationship resources own only their declared membership or permission. Schema documentation describes each import identifier and the attributes that require replacement.
 
-To start a new provider from this template:
+## Verification
 
-1. Create the new repository from this template.
-2. Rename `example` to the new provider's name everywhere it appears: the Go module path in `go.mod` and every import of it, the registry address in `main.go`, the provider type name and schema description in `internal/provider/provider.go`, the `provider-name` passed to `tfplugindocs` in `mise.toml`, `package-name` in `.github/release-please-config.json`, the example in `examples/provider/provider.tf`, and every mention of `terraform-provider-upbound` in this file and `AGENTS.md`.
-3. Set the custom `metadata.category` record in the root `terraform-registry-manifest.json`, then select the same category when publishing in the Terraform Registry; this metadata does not update the Registry category automatically.
-4. Replace this README's description, the provider configuration example, and the "Resources" section as resources are added.
-5. Run `mise trust && mise run build` and confirm it is still green before the first commit.
+The test suite exercises provider behavior through local HTTP fixtures, the Terraform protocol, and pinned Terraform and OpenTofu CLIs. Passing fixture tests does not establish live Upbound compatibility.
+
+Live verification requires a separately supplied management credential and explicit scope. The repository import/read test uses `UPBOUND_LIVE_ORGANIZATION` and `UPBOUND_LIVE_REPOSITORY`. Disposable lifecycle tests additionally require `UPBOUND_LIVE_MUTATIONS=1`; they create temporary repositories, teams, robots and access relationships, then remove the objects created by that run. Supply credentials through `UPBOUND_TOKEN` in the process environment. Run the opt-in checks with `mise run test:live`.
