@@ -19,6 +19,7 @@ func TestAcceptanceOptInRequiresConfiguration(t *testing.T) {
 		{"TestLive_RepositoryImportRead", false},
 		{"TestLive_ExistingPublishingAccessImportRead", false},
 		{"TestLive_TemporaryManagementLifecycle", true},
+		{"TestLive_TemporaryRepositoryAndRobotLifecycle", true},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {

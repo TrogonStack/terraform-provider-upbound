@@ -149,6 +149,7 @@ func (p resourceProtocol) requireEqualState(t *testing.T, name string, expected,
 type managementFixture struct {
 	mutex           sync.Mutex
 	repository      map[string]any
+	repositoryName  string
 	team            map[string]any
 	robot           map[string]any
 	memberships     map[string]bool
@@ -159,7 +160,7 @@ type managementFixture struct {
 }
 
 func newManagementFixture() *managementFixture {
-	return &managementFixture{memberships: map[string]bool{"unrelated-team": true}, permissions: map[string]string{"other-package": "read"}}
+	return &managementFixture{repositoryName: "widgets", memberships: map[string]bool{"unrelated-team": true}, permissions: map[string]string{"other-package": "read"}}
 }
 
 func (f *managementFixture) ServeHTTP(response http.ResponseWriter, request *http.Request) {
@@ -199,7 +200,7 @@ func (f *managementFixture) ServeHTTP(response http.ResponseWriter, request *htt
 			robots = append(robots, map[string]any{"id": "robot-one", "name": f.robot["name"], "description": f.robot["description"], "teamIDs": []string{}})
 		}
 		f.write(response, robots)
-	case "/v1/repositories/test-org/widgets":
+	case "/v1/repositories/test-org/" + f.repositoryName:
 		switch request.Method {
 		case http.MethodGet:
 			if f.repository == nil {
@@ -212,7 +213,7 @@ func (f *managementFixture) ServeHTTP(response http.ResponseWriter, request *htt
 			if body["publish"] == true {
 				policy = "publish"
 			}
-			f.repository = map[string]any{"repositoryId": 12, "accountId": 7, "name": "widgets", "public": body["public"], "publishPolicy": policy}
+			f.repository = map[string]any{"repositoryId": 12, "accountId": 7, "name": f.repositoryName, "public": body["public"], "publishPolicy": policy}
 			response.WriteHeader(http.StatusNoContent)
 		case http.MethodDelete:
 			if f.repository == nil {
