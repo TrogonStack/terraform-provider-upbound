@@ -1,6 +1,6 @@
 terraform {
   required_providers {
-    example = {
+    upbound = {
       source = "TrogonStack/upbound"
     }
   }

@@ -1,0 +1,24 @@
+---
+page_title: "{{.Name}}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}}
+
+{{ .Description | trimspace }}
+{{ if .HasExamples }}
+## Example usage
+{{ range .ExampleFiles }}
+{{ tffile . }}
+{{ end }}
+{{ end }}
+## Schema
+
+{{ .SchemaMarkdown | trimspace }}
+{{ if .HasImport }}
+## Import
+
+{{ codefile "shell" .ImportFile }}
+{{ end }}

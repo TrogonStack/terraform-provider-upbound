@@ -44,6 +44,7 @@ fi
 [tasks.docs]
 description = "generate provider documentation for the registry"
 run = "tfplugindocs generate --provider-name upbound"
+env = { OTEL_TRACES_EXPORTER = "" }
 
 [tasks.release]
 description = "build and publish release artifacts for the current tag"

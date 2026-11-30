@@ -1,0 +1,18 @@
+---
+page_title: "{{.RenderedProviderName}} Provider"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.RenderedProviderName}} Provider
+
+{{ .Description | trimspace }}
+{{ if .HasExamples }}
+## Example usage
+{{ range .ExampleFiles }}
+{{ tffile . }}
+{{ end }}
+{{ end }}
+## Schema
+
+{{ .SchemaMarkdown | trimspace }}

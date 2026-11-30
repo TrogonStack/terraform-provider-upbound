@@ -15,7 +15,7 @@ func main() {
 		context.Background(),
 		provider.New(version),
 		providerserver.ServeOpts{
-			Address: "registry.terraform.io/TrogonStack/upbound",
+			Address: "registry.terraform.io/trogonstack/upbound",
 		},
 	)
 	if err != nil {
