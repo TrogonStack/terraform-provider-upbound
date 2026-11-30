@@ -4,11 +4,12 @@ terraform = "1.17.2"
 opentofu = "1.13.10"
 golangci-lint = "2.12"
 goreleaser = "2"
+actionlint = "1.7.12"
 "go:github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs" = "0.25"
 
 [tasks.build]
 description = "Full CI pipeline"
-depends = ["download", "lint", "test", "tidy", "docs", "diff"]
+depends = ["download", "lint", "lint:workflow", "test", "test:release", "tidy", "docs", "diff"]
 
 [tasks.download]
 description = "download Go dependencies"
@@ -34,7 +35,7 @@ run = "go mod tidy -v"
 
 [tasks.diff]
 description = "check for git diffs"
-wait_for = ["download", "lint", "test", "tidy", "docs"]
+wait_for = ["download", "lint", "lint:workflow", "test", "test:release", "tidy", "docs"]
 run = """
 if git rev-parse --is-inside-work-tree &>/dev/null && ! jj root &>/dev/null; then
   git diff --exit-code
@@ -54,3 +55,11 @@ run = "goreleaser release --clean"
 description = "run Terraform or OpenTofu lifecycle tests against local HTTP fixtures"
 run = "go test ./internal/provider -run TestCLI -v -count=1 -timeout 15m"
 env = { TF_ACC = "1" }
+
+[tasks."test:release"]
+description = "verify manual release guards and non-publishing credential checks"
+run = "python3 -B -m unittest discover -s test/release -p 'test_*.py' -v"
+
+[tasks."lint:workflow"]
+description = "validate GitHub Actions workflow syntax and expressions"
+run = "actionlint .github/workflows/*.yaml"

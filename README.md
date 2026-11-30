@@ -46,3 +46,16 @@ With `UPBOUND_TOKEN` and `UPBOUND_LIVE_ORGANIZATION` supplied through the proces
 TF_ACC=1 UPBOUND_LIVE_MUTATIONS=1 mise exec -- go test ./internal/provider \
   -run '^TestLive_TemporaryRepositoryAndRobotLifecycle$' -v -count=1 -timeout 20m
 ```
+
+## Release verification
+
+After release identity onboarding and secret sync, verify the Releaser App and GPG signer while
+release automation is still disabled:
+
+```sh
+gh workflow run release.yaml --repo TrogonStack/terraform-provider-upbound --ref main -f mode=verify
+```
+
+Manual dispatch defaults to `verify`. Verification signs and checks a local proof without creating
+a tag, release or upload. An explicit `mode=release` request still requires
+`RELEASE_AUTOMATION_ENABLED=true`; enabled pushes to `main` retain the normal release workflow.

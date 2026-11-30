@@ -4,6 +4,13 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Verify credentials without publishing, or run enabled release automation
+        type: choice
+        required: true
+        default: verify
+        options: [verify, release]
 
 permissions:
   contents: read
@@ -14,7 +21,7 @@ defaults:
 
 jobs:
   release-please:
-    if: vars.RELEASE_AUTOMATION_ENABLED == 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    if: vars.RELEASE_AUTOMATION_ENABLED == 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release'))
     runs-on: ubuntu-latest
     environment: github-app-releaser
     timeout-minutes: 10
@@ -120,6 +127,136 @@ jobs:
         if: always()
         run: |
           if [[ "${GNUPGHOME:-}" == "$RUNNER_TEMP"/upbound-release-signing.* ]]; then
+            gpgconf --kill gpg-agent >/dev/null 2>&1 || true
+            rm -rf -- "$GNUPGHOME"
+          fi
+
+  verify-releaser:
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'verify' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    environment: github-app-releaser
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Authenticate Releaser identity
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          project_id: ${{ vars.RELEASER_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.RELEASER_WORKLOAD_IDENTITY_PROVIDER }}
+      - name: Read Releaser key
+        id: releaser_key
+        uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 # v3.0.0
+        with:
+          secrets: |-
+            private_key:${{ vars.RELEASER_PRIVATE_KEY_SECRET }}
+      - name: Create repository-scoped Releaser token
+        id: releaser
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASER_APP_CLIENT_ID }}
+          private-key: ${{ steps.releaser_key.outputs.private_key }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+      - name: Verify Releaser repository access
+        env:
+          GH_TOKEN: ${{ steps.releaser.outputs.token }}
+          EXPECTED_REPOSITORY_ID: ${{ github.repository_id }}
+        run: |
+          gh api installation/repositories | python3 -c '
+          import json, os, sys
+          data = json.load(sys.stdin)
+          repositories = data.get("repositories", [])
+          if data.get("total_count") != 1 or len(repositories) != 1 or str(repositories[0].get("id")) != os.environ["EXPECTED_REPOSITORY_ID"]:
+              raise SystemExit("Releaser token repository scope does not match this repository")
+          '
+          echo 'Releaser verification passed'
+
+  verify-signing:
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'verify' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    environment: release-signing
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GPG_FINGERPRINT: ${{ vars.RELEASE_SIGNING_FINGERPRINT }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate signing verification configuration
+        env:
+          SIGNING_PROJECT_ID: ${{ vars.RELEASE_SIGNING_PROJECT_ID }}
+          SIGNING_IDENTITY_PROVIDER: ${{ vars.RELEASE_SIGNING_WORKLOAD_IDENTITY_PROVIDER }}
+          SIGNING_PRIVATE_KEY_SECRET: ${{ vars.RELEASE_SIGNING_PRIVATE_KEY_SECRET }}
+        run: |
+          for name in SIGNING_PROJECT_ID SIGNING_IDENTITY_PROVIDER SIGNING_PRIVATE_KEY_SECRET GPG_FINGERPRINT; do
+            if [[ -z "${!name}" ]]; then
+              echo "Required signing verification configuration is missing: $name" >&2
+              exit 1
+            fi
+          done
+          if [[ ! "$GPG_FINGERPRINT" =~ ^([[:xdigit:]]{40}|[[:xdigit:]]{64})$ ]]; then
+            echo 'The configured signing fingerprint is invalid' >&2
+            exit 1
+          fi
+      - name: Authenticate signing identity
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          project_id: ${{ vars.RELEASE_SIGNING_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.RELEASE_SIGNING_WORKLOAD_IDENTITY_PROVIDER }}
+      - name: Read signing key
+        id: signing_key
+        uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 # v3.0.0
+        with:
+          secrets: |-
+            private_key:${{ vars.RELEASE_SIGNING_PRIVATE_KEY_SECRET }}
+      - name: Import verification signing key
+        env:
+          GPG_PRIVATE_KEY: ${{ steps.signing_key.outputs.private_key }}
+        run: |
+          signing_home="$(mktemp -d "$RUNNER_TEMP/upbound-signing-verification.XXXXXX")"
+          chmod 700 "$signing_home"
+          export GNUPGHOME="$signing_home"
+          printf 'GNUPGHOME=%s\n' "$GNUPGHOME" >> "$GITHUB_ENV"
+          if ! printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --import >/dev/null 2>&1; then
+            echo 'Unable to import the verification signing key' >&2
+            exit 1
+          fi
+          if ! primary_fingerprint="$(gpg --batch --with-colons --fingerprint --list-secret-keys "$GPG_FINGERPRINT" 2>/dev/null | awk -F: '$1 == "sec" { primary = 1; next } primary && $1 == "fpr" { print $10; primary = 0 }')"; then
+            echo 'Unable to inspect the configured private signing identity' >&2
+            exit 1
+          fi
+          expected_fingerprint="$(printf '%s' "$GPG_FINGERPRINT" | tr '[:lower:]' '[:upper:]')"
+          if [[ "$primary_fingerprint" != "$expected_fingerprint" ]]; then
+            echo 'The private signing key does not match the configured primary fingerprint' >&2
+            exit 1
+          fi
+      - name: Sign and verify a local proof
+        run: |
+          proof="$GNUPGHOME/verification.txt"
+          printf 'Terraform provider signing verification\n' > "$proof"
+          if ! gpg --batch --yes --pinentry-mode error --local-user "$GPG_FINGERPRINT" --output "$proof.sig" --detach-sign "$proof" >/dev/null 2>&1; then
+            echo 'Unable to sign the local verification proof' >&2
+            exit 1
+          fi
+          expected_fingerprint="$(printf '%s' "$GPG_FINGERPRINT" | tr '[:lower:]' '[:upper:]')"
+          if ! gpg --batch --status-fd 1 --verify "$proof.sig" "$proof" 2>/dev/null | awk -v expected="$expected_fingerprint" '$1 == "[GNUPG:]" && $2 == "VALIDSIG" && ($3 == expected || $NF == expected) { valid = 1 } END { exit !valid }'; then
+            echo 'The local proof did not verify against the configured signing identity' >&2
+            exit 1
+          fi
+          echo 'Signing verification passed'
+      - name: Remove verification keyring
+        if: always()
+        run: |
+          if [[ "${GNUPGHOME:-}" == "$RUNNER_TEMP"/upbound-signing-verification.* ]]; then
             gpgconf --kill gpg-agent >/dev/null 2>&1 || true
             rm -rf -- "$GNUPGHOME"
           fi
