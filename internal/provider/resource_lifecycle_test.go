@@ -147,14 +147,15 @@ func (p resourceProtocol) requireEqualState(t *testing.T, name string, expected,
 }
 
 type managementFixture struct {
-	mutex       sync.Mutex
-	repository  map[string]any
-	team        map[string]any
-	robot       map[string]any
-	memberships map[string]bool
-	permissions map[string]string
-	writes      int
-	denyRead    bool
+	mutex           sync.Mutex
+	repository      map[string]any
+	team            map[string]any
+	robot           map[string]any
+	memberships     map[string]bool
+	permissions     map[string]string
+	writes          int
+	denyRead        bool
+	denyAfterCreate bool
 }
 
 func newManagementFixture() *managementFixture {
@@ -223,6 +224,9 @@ func (f *managementFixture) ServeHTTP(response http.ResponseWriter, request *htt
 		}
 	case "/v1/teams":
 		f.team = map[string]any{"id": "team-one", "name": body["name"], "organizationId": 7}
+		if f.denyAfterCreate {
+			f.denyRead = true
+		}
 		f.write(response, f.team)
 	case "/v1/teams/team-one":
 		if f.team == nil {
@@ -239,6 +243,9 @@ func (f *managementFixture) ServeHTTP(response http.ResponseWriter, request *htt
 		data, _ := body["data"].(map[string]any)
 		attributes, _ := data["attributes"].(map[string]any)
 		f.robot = map[string]any{"name": attributes["name"], "description": attributes["description"]}
+		if f.denyAfterCreate {
+			f.denyRead = true
+		}
 		f.write(response, f.robotResponse())
 	case "/v2/robots/robot-one":
 		if f.robot == nil {
