@@ -64,7 +64,7 @@ func TestTemporaryRepositoryAndRobotLifecyclePreservesAccess(t *testing.T) {
 	fixture.repositoryName = scope.prefix
 	fixture.team = map[string]any{"id": "existing-team", "name": "Unrelated team", "organizationId": 7}
 	server := httptest.NewServer(fixture)
-	defer server.Close()
+	t.Cleanup(server.Close)
 	protocol := newResourceProtocol(t, server.URL)
 	entries := []*temporaryManagementResource{}
 	cleaned := false
