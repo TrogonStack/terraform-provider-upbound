@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0 (2026-11-30)
+
+
+### Features
+
+* manage Upbound package publishing administration ([#1](https://github.com/TrogonStack/terraform-provider-upbound/issues/1)) ([de4a258](https://github.com/TrogonStack/terraform-provider-upbound/commit/de4a258ed06d00af73a997b0e3637df442b29ee7))
+
+
+### Bug Fixes
+
+* **ci:** ignore temporary Google authentication files ([#3](https://github.com/TrogonStack/terraform-provider-upbound/issues/3)) ([695d06b](https://github.com/TrogonStack/terraform-provider-upbound/commit/695d06b0417c613d6d00b2546e11f23c36e7a01e))
