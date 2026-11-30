@@ -262,6 +262,8 @@ func TestAdministrativeMutationWireContracts(t *testing.T) {
 		switch key {
 		case "GET /v1/organizations":
 			_, _ = w.Write([]byte(`[{"id":42,"name":"acme"}]`))
+		case "GET /v1/organizations/42/robots":
+			_, _ = w.Write([]byte(`[{"id":"robot-fixture","name":"publisher","description":"publishes","teamIDs":[]}]`))
 		case "PUT /v1/repositories/acme/provider-widget":
 			if body["public"] != true || body["publish"] != true || len(body) != 2 {
 				t.Error("repository write contract mismatch")
@@ -376,6 +378,8 @@ func TestCrossOrganizationImportsFailWithoutRemovingState(t *testing.T) {
 			_, _ = w.Write([]byte(`{"id":"team-fixture","name":"foreign","organizationId":99}`))
 		case "/v2/robots/robot-fixture":
 			_, _ = w.Write([]byte(`{"data":{"type":"robots","id":"robot-fixture","attributes":{"name":"foreign","description":""},"relationships":{"organization":{"data":{"type":"organization","id":"99"}}}}}`))
+		case "/v1/organizations/42/robots":
+			_, _ = w.Write([]byte(`[{"id":"other-robot","name":"other","description":""}]`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -386,6 +390,31 @@ func TestCrossOrganizationImportsFailWithoutRemovingState(t *testing.T) {
 		if err == nil || upbound.IsNotFound(err) {
 			t.Fatal("cross-organization import accepted or treated as deleted")
 		}
+	}
+}
+
+func TestRobotRefreshUsesOrganizationScopedMetadata(t *testing.T) {
+	var scopedReads atomic.Int32
+	client := newFixtureClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/login" {
+			login(t, w, r, "session-fixture")
+			return
+		}
+		switch r.URL.Path {
+		case "/v1/organizations":
+			_, _ = w.Write([]byte(`[{"id":42,"name":"acme"}]`))
+		case "/v2/robots/robot-fixture":
+			_, _ = w.Write([]byte(`{"data":{"type":"robots","id":"robot-fixture"}}`))
+		case "/v1/organizations/42/robots":
+			scopedReads.Add(1)
+			_, _ = w.Write([]byte(`[{"id":"robot-fixture","name":"remote-publisher","description":"remote-description","teamIDs":[]}]`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	robot, err := client.GetRobot(t.Context(), "acme", "robot-fixture")
+	if err != nil || robot.Name != "remote-publisher" || robot.Description != "remote-description" || robot.OrganizationID != 42 || scopedReads.Load() != 1 {
+		t.Fatalf("robot refresh did not verify scoped ownership and actual metadata: %v", err)
 	}
 }
 
