@@ -53,7 +53,7 @@ func login(t *testing.T, w http.ResponseWriter, r *http.Request, session string)
 }
 
 func TestConfigurationRejectsCredentialDestinations(t *testing.T) {
-	for _, endpoint := range []string{"http://api.upbound.io", "https://user:password@api.upbound.io", "https://api.upbound.io?token=sentinel", "https://api.upbound.io/other", "https://api.upbound.io#sentinel"} {
+	for _, endpoint := range []string{"http://api.upbound.io", "https://user:password@api.upbound.io", "https://api.upbound.io?token=sentinel", "https://api.upbound.io?", "https://api.upbound.io/other", "https://api.upbound.io#sentinel"} {
 		t.Run(endpoint, func(t *testing.T) {
 			_, err := upbound.NewClient(upbound.Config{Token: fixtureToken(), Endpoint: endpoint})
 			if err == nil {
@@ -449,5 +449,23 @@ func TestFailedCreationIsNotRetried(t *testing.T) {
 	_, err := client.CreateTeam(t.Context(), "acme", "publishers")
 	if err == nil || creates.Load() != 1 {
 		t.Fatal("unsafe create retried or not attempted")
+	}
+}
+
+func TestLookupFailuresDoNotReportManagedObjectsAsDeleted(t *testing.T) {
+	for _, failure := range []string{"authentication", "organization lookup"} {
+		t.Run(failure, func(t *testing.T) {
+			client := newFixtureClient(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/v1/login" && failure != "authentication" {
+					login(t, w, r, "session-fixture")
+					return
+				}
+				w.WriteHeader(http.StatusNotFound)
+			})
+			_, err := client.GetTeam(t.Context(), "acme", "team-fixture")
+			if err == nil || upbound.IsNotFound(err) {
+				t.Fatal("unavailable lookup was incorrectly classified as managed object deletion")
+			}
+		})
 	}
 }
