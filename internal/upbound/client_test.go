@@ -469,3 +469,54 @@ func TestLookupFailuresDoNotReportManagedObjectsAsDeleted(t *testing.T) {
 		})
 	}
 }
+
+func TestTeamLimitDiagnosticUsesOnlyConfirmedClassification(t *testing.T) {
+	const sentinel = "fixture-hidden-diagnostic"
+	cases := []struct {
+		name    string
+		status  int
+		body    string
+		limited bool
+	}{
+		{"confirmed", 435, `{"error":"You have reached your maximum number of teams","extra":"` + sentinel + `"}`, true},
+		{"normalized", 435, `{"error":"  you HAVE reached your maximum number of teams.  ","extra":"` + sentinel + `"}`, true},
+		{"unknown message", 435, `{"error":"` + sentinel + `"}`, false},
+		{"different quota", 435, `{"error":"You have reached your maximum number of robots","extra":"` + sentinel + `"}`, false},
+		{"different field", 435, `{"detail":"You have reached your maximum number of teams","extra":"` + sentinel + `"}`, false},
+		{"different status", http.StatusBadRequest, `{"error":"You have reached your maximum number of teams","extra":"` + sentinel + `"}`, false},
+		{"malformed response", 435, `{"error":"You have reached your maximum number of teams",` + sentinel, false},
+		{"oversized response", 435, `{"error":"You have reached your maximum number of teams","extra":"` + strings.Repeat("x", 17<<20) + `"}`, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var creates atomic.Int32
+			client := newFixtureClient(t, func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/v1/login":
+					login(t, w, r, "session-fixture")
+				case "/v1/organizations":
+					_, _ = w.Write([]byte(`[{"id":42,"name":"acme"}]`))
+				case "/v1/teams":
+					creates.Add(1)
+					w.WriteHeader(tc.status)
+					_, _ = w.Write([]byte(tc.body))
+				default:
+					w.WriteHeader(http.StatusNotFound)
+				}
+			})
+			_, err := client.CreateTeam(t.Context(), "acme", "publishers")
+			if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("HTTP %d", tc.status)) {
+				t.Fatal("team creation lost the actual API failure status")
+			}
+			if strings.Contains(err.Error(), "Team limit reached") != tc.limited {
+				t.Fatal("confirmed team limit classification missing or an unknown failure was misclassified")
+			}
+			if strings.Contains(err.Error(), sentinel) || strings.Contains(err.Error(), "maximum number") || strings.Contains(err.Error(), tc.body) {
+				t.Fatal("API response content appeared in diagnostics")
+			}
+			if creates.Load() != 1 {
+				t.Fatal("team create failure was retried or not attempted")
+			}
+		})
+	}
+}
