@@ -68,7 +68,6 @@ jobs:
       contents: write
       id-token: write
     env:
-      GNUPGHOME: ${{ runner.temp }}/upbound-release-signing
       GPG_FINGERPRINT: ${{ vars.RELEASE_SIGNING_FINGERPRINT }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -105,7 +104,10 @@ jobs:
         env:
           GPG_PRIVATE_KEY: ${{ steps.signing_key.outputs.private_key }}
         run: |
-          mkdir -m 700 -p "$GNUPGHOME"
+          signing_home="$(mktemp -d "$RUNNER_TEMP/upbound-release-signing.XXXXXX")"
+          chmod 700 "$signing_home"
+          export GNUPGHOME="$signing_home"
+          printf 'GNUPGHOME=%s\n' "$GNUPGHOME" >> "$GITHUB_ENV"
           if ! printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --import >/dev/null 2>&1; then
             echo 'Unable to import the release signing key' >&2
             exit 1
@@ -117,5 +119,7 @@ jobs:
       - name: Remove signing keyring
         if: always()
         run: |
-          gpgconf --kill gpg-agent >/dev/null 2>&1 || true
-          rm -rf -- "$GNUPGHOME"
+          if [[ "${GNUPGHOME:-}" == "$RUNNER_TEMP"/upbound-release-signing.* ]]; then
+            gpgconf --kill gpg-agent >/dev/null 2>&1 || true
+            rm -rf -- "$GNUPGHOME"
+          fi
