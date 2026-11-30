@@ -1,0 +1,121 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release-please:
+    if: vars.RELEASE_AUTOMATION_ENABLED == 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    environment: github-app-releaser
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      id-token: write
+    outputs:
+      releases_created: ${{ steps.release.outputs.releases_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Google Cloud auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          project_id: ${{ vars.RELEASER_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.RELEASER_WORKLOAD_IDENTITY_PROVIDER }}
+
+      - name: Releaser key
+        id: releaser_key
+        uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 # v3.0.0
+        with:
+          secrets: |-
+            private_key:${{ vars.RELEASER_PRIVATE_KEY_SECRET }}
+
+      - name: Releaser token
+        id: releaser
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASER_APP_CLIENT_ID }}
+          private-key: ${{ steps.releaser_key.outputs.private_key }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+
+      - name: Create release pull request or release
+        id: release
+        uses: TrogonStack/github-actions/actions/release-please@fa5c7e1fb4020228d00ebf5f4b3b8e1da4dffb62 # release-please@v0.2.0
+        with:
+          token: ${{ steps.releaser.outputs.token }}
+
+  goreleaser:
+    needs: release-please
+    if: needs.release-please.outputs.releases_created == 'true'
+    runs-on: ubuntu-latest
+    environment: release-signing
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      GNUPGHOME: ${{ runner.temp }}/upbound-release-signing
+      GPG_FINGERPRINT: ${{ vars.RELEASE_SIGNING_FINGERPRINT }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - run: mise run build
+      - name: Validate signing configuration
+        env:
+          SIGNING_PROJECT_ID: ${{ vars.RELEASE_SIGNING_PROJECT_ID }}
+          SIGNING_IDENTITY_PROVIDER: ${{ vars.RELEASE_SIGNING_WORKLOAD_IDENTITY_PROVIDER }}
+          SIGNING_PRIVATE_KEY_SECRET: ${{ vars.RELEASE_SIGNING_PRIVATE_KEY_SECRET }}
+        run: |
+          for name in SIGNING_PROJECT_ID SIGNING_IDENTITY_PROVIDER SIGNING_PRIVATE_KEY_SECRET GPG_FINGERPRINT; do
+            if [[ -z "${!name}" ]]; then
+              echo "Required release signing configuration is missing: $name" >&2
+              exit 1
+            fi
+          done
+      - name: Authenticate signing identity
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          project_id: ${{ vars.RELEASE_SIGNING_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.RELEASE_SIGNING_WORKLOAD_IDENTITY_PROVIDER }}
+      - name: Load signing key
+        id: signing_key
+        uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 # v3.0.0
+        with:
+          secrets: |-
+            private_key:${{ vars.RELEASE_SIGNING_PRIVATE_KEY_SECRET }}
+      - name: Import signing key
+        env:
+          GPG_PRIVATE_KEY: ${{ steps.signing_key.outputs.private_key }}
+        run: |
+          mkdir -m 700 -p "$GNUPGHOME"
+          if ! printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --import >/dev/null 2>&1; then
+            echo 'Unable to import the release signing key' >&2
+            exit 1
+          fi
+      - name: Publish release artifacts
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: mise run release
+      - name: Remove signing keyring
+        if: always()
+        run: |
+          gpgconf --kill gpg-agent >/dev/null 2>&1 || true
+          rm -rf -- "$GNUPGHOME"
