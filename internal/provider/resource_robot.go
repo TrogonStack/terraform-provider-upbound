@@ -52,6 +52,10 @@ func (r *robotResource) Create(ctx context.Context, req resource.CreateRequest, 
 	}
 	found, err := r.client.CreateRobot(ctx, data.Organization.ValueString(), data.Name.ValueString(), data.Description.ValueString())
 	if err != nil {
+		if found.ID != "" {
+			data.ID = types.StringValue(found.ID)
+			resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+		}
 		resp.Diagnostics.AddError("Unable to create robot", err.Error())
 		return
 	}

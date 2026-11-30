@@ -259,9 +259,10 @@ func (f *managementFixture) ServeHTTP(response http.ResponseWriter, request *htt
 		}
 		f.write(response, f.robotResponse())
 	case "/v2/robots/robot-one/relationships/teams":
-		if request.Method == http.MethodPost {
+		switch request.Method {
+		case http.MethodPost:
 			f.memberships["team-one"] = true
-		} else if request.Method == http.MethodDelete {
+		case http.MethodDelete:
 			delete(f.memberships, "team-one")
 		}
 		response.WriteHeader(http.StatusNoContent)
@@ -272,9 +273,10 @@ func (f *managementFixture) ServeHTTP(response http.ResponseWriter, request *htt
 		}
 		f.write(response, map[string]any{"permissions": permissions, "size": 100, "page": 0, "count": len(permissions)})
 	case "/v1/repoPermissions/test-org/teams/team-one/widgets":
-		if request.Method == http.MethodPut {
+		switch request.Method {
+		case http.MethodPut:
 			f.permissions["widgets"], _ = body["permission"].(string)
-		} else if request.Method == http.MethodDelete {
+		case http.MethodDelete:
 			delete(f.permissions, "widgets")
 		}
 		response.WriteHeader(http.StatusNoContent)

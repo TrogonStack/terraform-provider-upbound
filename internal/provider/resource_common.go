@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 )
 
 type resourceBase struct {
@@ -83,6 +84,47 @@ func immutableString(description string) schema.StringAttribute {
 	return schema.StringAttribute{
 		Required:            true,
 		MarkdownDescription: description,
+		Validators:          []validator.String{nonemptyStringValidator{}},
 		PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
+	}
+}
+
+type nonemptyStringValidator struct{}
+
+func (nonemptyStringValidator) Description(context.Context) string {
+	return "The value must not be empty or whitespace."
+}
+
+func (v nonemptyStringValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (nonemptyStringValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	if strings.TrimSpace(req.ConfigValue.ValueString()) == "" {
+		resp.Diagnostics.AddAttributeError(req.Path, "Empty identifier", "The value must not be empty or whitespace.")
+	}
+}
+
+type repositoryRoleValidator struct{}
+
+func (repositoryRoleValidator) Description(context.Context) string {
+	return "The permission must be admin, read, write or view."
+}
+
+func (v repositoryRoleValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (repositoryRoleValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	switch req.ConfigValue.ValueString() {
+	case "admin", "read", "write", "view":
+	default:
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid repository permission", "The permission must be admin, read, write or view.")
 	}
 }

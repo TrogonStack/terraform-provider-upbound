@@ -120,3 +120,20 @@ func (r *repositoryResource) Delete(ctx context.Context, req resource.DeleteRequ
 func (r *repositoryResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	importIdentity(ctx, req, resp, "organization/repository", []string{"organization", "name"}, -1)
 }
+
+func (r *repositoryResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var data repositoryModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() || !r.ready(&resp.Diagnostics) {
+		return
+	}
+	if err := r.client.PutRepository(ctx, data.Organization.ValueString(), data.Name.ValueString(), data.Public.ValueBool(), data.Publish.ValueBool()); err != nil {
+		resp.Diagnostics.AddError("Unable to update repository", err.Error())
+		return
+	}
+	if err := r.refresh(ctx, &data); err != nil {
+		resp.Diagnostics.AddError("Unable to read updated repository", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 )
 
 type repositoryPermissionResource struct{ resourceBase }
@@ -27,6 +28,7 @@ func (r *repositoryPermissionResource) Schema(_ context.Context, _ resource.Sche
 			"role": schema.StringAttribute{
 				Required:            true,
 				MarkdownDescription: "Repository permission: admin, read, write or view.",
+				Validators:          []validator.String{repositoryRoleValidator{}},
 			},
 		},
 	}
@@ -108,4 +110,21 @@ func (r *repositoryPermissionResource) Delete(ctx context.Context, req resource.
 
 func (r *repositoryPermissionResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	importIdentity(ctx, req, resp, "organization/team_id/repository", []string{"organization", "team_id", "repository"}, -1)
+}
+
+func (r *repositoryPermissionResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var data repositoryPermissionModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() || !r.ready(&resp.Diagnostics) {
+		return
+	}
+	if err := r.client.PutRepositoryPermission(ctx, data.Organization.ValueString(), data.TeamID.ValueString(), data.Repository.ValueString(), data.Role.ValueString()); err != nil {
+		resp.Diagnostics.AddError("Unable to update repository permission", err.Error())
+		return
+	}
+	if err := r.refresh(ctx, &data); err != nil {
+		resp.Diagnostics.AddError("Unable to read updated repository permission", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }

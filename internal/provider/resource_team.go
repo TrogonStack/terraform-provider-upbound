@@ -41,6 +41,10 @@ func (r *teamResource) Create(ctx context.Context, req resource.CreateRequest, r
 	}
 	found, err := r.client.CreateTeam(ctx, data.Organization.ValueString(), data.Name.ValueString())
 	if err != nil {
+		if found.ID != "" {
+			data.ID = types.StringValue(found.ID)
+			resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+		}
 		resp.Diagnostics.AddError("Unable to create team", err.Error())
 		return
 	}
