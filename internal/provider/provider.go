@@ -53,6 +53,15 @@ func (p *upboundProvider) Configure(ctx context.Context, req provider.ConfigureR
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if data.Token.IsUnknown() {
+		resp.Diagnostics.AddAttributeError(path.Root("token"), "Unknown Upbound management token", "The management token must be known before configuring the provider.")
+	}
+	if data.Endpoint.IsUnknown() {
+		resp.Diagnostics.AddAttributeError(path.Root("endpoint"), "Unknown Upbound endpoint", "The API endpoint must be known before configuring the provider.")
+	}
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	token := os.Getenv("UPBOUND_TOKEN")
 	if !data.Token.IsNull() {
 		token = data.Token.ValueString()
@@ -67,6 +76,10 @@ func (p *upboundProvider) Configure(ctx context.Context, req provider.ConfigureR
 	}
 	if !data.Endpoint.IsNull() {
 		endpoint = data.Endpoint.ValueString()
+		if endpoint == "" {
+			resp.Diagnostics.AddAttributeError(path.Root("endpoint"), "Empty Upbound endpoint", "An explicitly configured API endpoint must not be empty.")
+			return
+		}
 	}
 	client, err := upbound.NewClient(upbound.Config{Token: token, Endpoint: endpoint, HTTPClient: newRetryableClient(nil)})
 	if err != nil {
