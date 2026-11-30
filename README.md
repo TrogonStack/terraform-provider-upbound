@@ -37,3 +37,12 @@ Import existing objects before applying configuration that adopts them. Relation
 The test suite exercises provider behavior through local HTTP fixtures, the Terraform protocol, and pinned Terraform and OpenTofu CLIs. Passing fixture tests does not establish live Upbound compatibility.
 
 Live verification requires a separately supplied management credential and explicit scope. The repository import/read test uses `UPBOUND_LIVE_ORGANIZATION` and `UPBOUND_LIVE_REPOSITORY`. Disposable lifecycle tests additionally require `UPBOUND_LIVE_MUTATIONS=1`; they create temporary repositories, teams, robots and access relationships, then remove the objects created by that run. Supply credentials through `UPBOUND_TOKEN` in the process environment. Run the opt-in checks with `mise run test:live`.
+
+`TestLive_TemporaryRepositoryAndRobotLifecycle` verifies a disposable public, unlisted repository and robot metadata independently. It checks create, import, read, an unchanged plan and deletion, preserving existing teams and access relationships. This test does not establish live team, membership or permission CRUD coverage.
+
+With `UPBOUND_TOKEN` and `UPBOUND_LIVE_ORGANIZATION` supplied through the process environment, select that scope explicitly:
+
+```sh
+TF_ACC=1 UPBOUND_LIVE_MUTATIONS=1 mise exec -- go test ./internal/provider \
+  -run '^TestLive_TemporaryRepositoryAndRobotLifecycle$' -v -count=1 -timeout 20m
+```
