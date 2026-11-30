@@ -79,6 +79,9 @@ func acceptanceConfig(t *testing.T, endpoint, resourceName string, values map[st
 }
 
 func TestCLIManagementResourceLifecycle(t *testing.T) {
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("set TF_ACC=1 to run CLI lifecycle acceptance tests")
+	}
 	configureAcceptanceCLI(t)
 	t.Setenv("UPBOUND_TOKEN", configurationToken())
 	t.Setenv("UPBOUND_ENDPOINT", "")
