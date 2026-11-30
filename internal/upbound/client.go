@@ -37,12 +37,17 @@ type Client struct {
 }
 
 type APIError struct {
-	StatusCode int
-	Operation  string
+	StatusCode       int
+	Operation        string
+	teamLimitReached bool
 }
 
 func (e *APIError) Error() string {
-	return fmt.Sprintf("upbound %s failed (HTTP %d)", e.Operation, e.StatusCode)
+	message := fmt.Sprintf("upbound %s failed (HTTP %d)", e.Operation, e.StatusCode)
+	if e.teamLimitReached {
+		message += ": Team limit reached"
+	}
+	return message
 }
 
 func IsNotFound(err error) bool {
@@ -200,8 +205,19 @@ func (c *Client) request(ctx context.Context, method, path string, body, result 
 			return &APIError{StatusCode: response.StatusCode, Operation: method}
 		}
 		if response.StatusCode < 200 || response.StatusCode >= 300 {
+			data, readErr := io.ReadAll(io.LimitReader(response.Body, maximumResponseSize+1))
 			_ = response.Body.Close()
-			return &APIError{StatusCode: response.StatusCode, Operation: method}
+			failure := &APIError{StatusCode: response.StatusCode, Operation: method}
+			if response.StatusCode == 435 && method == http.MethodPost && path == "/v1/teams" && readErr == nil && len(data) <= maximumResponseSize {
+				var body struct {
+					Error string `json:"error"`
+				}
+				if json.Unmarshal(data, &body) == nil {
+					message := strings.TrimSuffix(strings.Join(strings.Fields(strings.ToLower(body.Error)), " "), ".")
+					failure.teamLimitReached = message == "you have reached your maximum number of teams"
+				}
+			}
+			return failure
 		}
 		if result == nil {
 			_ = response.Body.Close()
