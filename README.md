@@ -34,4 +34,6 @@ Import existing objects before applying configuration that adopts them. Relation
 
 ## Verification
 
-The test suite exercises provider behavior through local HTTP fixtures and the Terraform protocol. Live verification requires a separately supplied management credential and an explicit existing repository. The opt-in live test imports and reads that repository without creating, updating or deleting it. Passing fixture tests does not establish live Upbound compatibility.
+The test suite exercises provider behavior through local HTTP fixtures, the Terraform protocol, and pinned Terraform and OpenTofu CLIs. Passing fixture tests does not establish live Upbound compatibility.
+
+Live verification requires a separately supplied management credential and explicit scope. The repository import/read test uses `UPBOUND_LIVE_ORGANIZATION` and `UPBOUND_LIVE_REPOSITORY`. Disposable lifecycle tests additionally require `UPBOUND_LIVE_MUTATIONS=1`; they create temporary repositories, teams, robots and access relationships, then remove the objects created by that run. Supply credentials through `UPBOUND_TOKEN` in the process environment. Run the opt-in checks with `mise run test:live`.
