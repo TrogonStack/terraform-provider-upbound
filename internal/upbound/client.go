@@ -47,7 +47,8 @@ func (e *APIError) Error() string {
 
 func IsNotFound(err error) bool {
 	var apiError *APIError
-	return errors.As(err, &apiError) && apiError.StatusCode == http.StatusNotFound
+	return errors.As(err, &apiError) && apiError.StatusCode == http.StatusNotFound &&
+		(apiError.Operation == http.MethodGet || apiError.Operation == http.MethodDelete || apiError.Operation == "permission lookup")
 }
 
 func NewClient(config Config) (*Client, error) {
@@ -71,7 +72,7 @@ func NewClient(config Config) (*Client, error) {
 		endpoint = DefaultEndpoint
 	}
 	parsed, err := url.Parse(endpoint)
-	if err != nil || parsed.Hostname() == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || parsed.Opaque != "" || (parsed.Path != "" && parsed.Path != "/") {
+	if err != nil || parsed.Hostname() == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || parsed.Opaque != "" || (parsed.Path != "" && parsed.Path != "/") {
 		return nil, errors.New("upbound endpoint must be an HTTPS origin without credentials, path, query or fragment")
 	}
 	loopback := strings.EqualFold(parsed.Hostname(), "localhost")

@@ -100,6 +100,9 @@ func (c *Client) organizationID(ctx context.Context, name string) (int64, error)
 		Name string `json:"name"`
 	}
 	if err := c.request(ctx, http.MethodGet, "/v1/organizations", nil, &organizations); err != nil {
+		if IsNotFound(err) {
+			return 0, errors.New("upbound organization lookup failed (HTTP 404); managed object absence is unknown")
+		}
 		return 0, err
 	}
 	if organizations == nil {
@@ -139,7 +142,11 @@ func (c *Client) CreateTeam(ctx context.Context, organization, name string) (Tea
 	if created.ID == "" {
 		return Team{}, errors.New("upbound team creation returned no identity")
 	}
-	return c.GetTeam(ctx, organization, created.ID)
+	observed, err := c.GetTeam(ctx, organization, created.ID)
+	if err != nil {
+		return Team{ID: created.ID}, err
+	}
+	return observed, nil
 }
 
 func (c *Client) GetTeam(ctx context.Context, organization, id string) (Team, error) {
@@ -219,7 +226,11 @@ func (c *Client) CreateRobot(ctx context.Context, organization, name, descriptio
 	if created.Data.Type != "robots" || created.Data.ID == "" {
 		return Robot{}, errors.New("upbound robot creation returned no valid identity")
 	}
-	return c.GetRobot(ctx, organization, created.Data.ID)
+	observed, err := c.GetRobot(ctx, organization, created.Data.ID)
+	if err != nil {
+		return Robot{ID: created.Data.ID}, err
+	}
+	return observed, nil
 }
 
 func (c *Client) GetRobot(ctx context.Context, organization, id string) (Robot, error) {
