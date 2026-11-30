@@ -31,6 +31,9 @@ func newRetryableClient(base http.RoundTripper) *http.Client {
 	client.HTTPClient = &http.Client{
 		Timeout:   requestAttemptTimeout,
 		Transport: base,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
 	}
 	client.RetryMax = 5
 	client.CheckRetry = retryPolicy

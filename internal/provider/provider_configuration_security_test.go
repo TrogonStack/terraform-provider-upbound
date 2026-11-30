@@ -1,6 +1,10 @@
 package provider
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -32,5 +36,43 @@ func TestProviderConfigureRejectsExplicitEmptyEndpoint(t *testing.T) {
 	})
 	if !response.Diagnostics.HasError() || response.ResourceData != nil {
 		t.Error("an explicitly empty endpoint must not silently select another endpoint")
+	}
+}
+
+func TestProviderConfigurationErrorsRedactInputs(t *testing.T) {
+	const privateValue = "configuration-private-sentinel"
+	for _, configured := range []map[string]tftypes.Value{
+		{"token": tftypes.NewValue(tftypes.String, privateValue)},
+		{"endpoint": tftypes.NewValue(tftypes.String, "https://"+privateValue+"@api.example")},
+	} {
+		t.Setenv("UPBOUND_TOKEN", configurationToken())
+		t.Setenv("UPBOUND_ENDPOINT", "http://127.0.0.1:1")
+		response := configureProviderValues(t, configured)
+		if !response.Diagnostics.HasError() || response.ResourceData != nil {
+			t.Fatal("invalid credentials or endpoints must not configure a client")
+		}
+		for _, diagnostic := range response.Diagnostics {
+			if strings.Contains(diagnostic.Summary()+diagnostic.Detail(), privateValue) {
+				t.Fatal("configuration diagnostics exposed supplied credential material")
+			}
+		}
+	}
+}
+
+func TestProviderConfigurationDoesNotAuthenticate(t *testing.T) {
+	var requests atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		response.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer server.Close()
+	t.Setenv("UPBOUND_TOKEN", configurationToken())
+	t.Setenv("UPBOUND_ENDPOINT", server.URL)
+	response := configureProvider(t)
+	if response.Diagnostics.HasError() || response.ResourceData == nil {
+		t.Fatal("valid provider configuration must succeed without an API request")
+	}
+	if requests.Load() != 0 {
+		t.Fatal("provider configuration unexpectedly contacted the API")
 	}
 }
