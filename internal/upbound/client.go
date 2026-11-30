@@ -199,7 +199,7 @@ func (c *Client) request(ctx context.Context, method, path string, body, result 
 		if response.StatusCode == http.StatusUnauthorized {
 			_ = response.Body.Close()
 			c.clearSession(session)
-			if attempt == 0 && method != http.MethodPost {
+			if attempt == 0 && method != http.MethodPost && !IsCreateIntent(ctx) {
 				continue
 			}
 			return &APIError{StatusCode: response.StatusCode, Operation: method}

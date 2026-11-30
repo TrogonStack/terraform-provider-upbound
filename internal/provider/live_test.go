@@ -26,7 +26,7 @@ func TestLive_RepositoryImportRead(t *testing.T) {
 	organization := os.Getenv("UPBOUND_LIVE_ORGANIZATION")
 	repository := os.Getenv("UPBOUND_LIVE_REPOSITORY")
 	if organization == "" || repository == "" || os.Getenv("UPBOUND_TOKEN") == "" {
-		t.Skip("set UPBOUND_TOKEN and explicit UPBOUND_LIVE_ORGANIZATION/UPBOUND_LIVE_REPOSITORY for live read-only verification")
+		t.Fatal("TF_ACC=1 requires UPBOUND_TOKEN and explicit UPBOUND_LIVE_ORGANIZATION/UPBOUND_LIVE_REPOSITORY for live read-only verification")
 	}
 	if endpoint := os.Getenv("UPBOUND_ENDPOINT"); endpoint != "" && endpoint != upbound.DefaultEndpoint {
 		t.Fatal("live verification requires the default Upbound management API endpoint")

@@ -310,7 +310,7 @@ func TestLive_TemporaryManagementLifecycle(t *testing.T) {
 	}
 	organization := os.Getenv("UPBOUND_LIVE_ORGANIZATION")
 	if strings.TrimSpace(organization) == "" || os.Getenv("UPBOUND_TOKEN") == "" {
-		t.Skip("set an explicit UPBOUND_LIVE_ORGANIZATION and management UPBOUND_TOKEN for disposable live operations")
+		t.Fatal("live mutation opt-in requires an explicit UPBOUND_LIVE_ORGANIZATION and management UPBOUND_TOKEN")
 	}
 	if organization != strings.TrimSpace(organization) {
 		t.Fatal("live organization must be explicit without surrounding whitespace")

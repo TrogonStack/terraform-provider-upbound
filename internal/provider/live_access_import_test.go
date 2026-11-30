@@ -103,7 +103,7 @@ func TestLive_ExistingPublishingAccessImportRead(t *testing.T) {
 	robotID := os.Getenv("UPBOUND_LIVE_ROBOT_ID")
 	for _, value := range []string{organization, repository, teamID, robotID, os.Getenv("UPBOUND_TOKEN")} {
 		if strings.TrimSpace(value) == "" {
-			t.Skip("set management UPBOUND_TOKEN and explicit UPBOUND_LIVE_ORGANIZATION/REPOSITORY/TEAM_ID/ROBOT_ID for read-only verification")
+			t.Fatal("TF_ACC=1 requires management UPBOUND_TOKEN and explicit UPBOUND_LIVE_ORGANIZATION/REPOSITORY/TEAM_ID/ROBOT_ID for read-only verification")
 		}
 	}
 	for _, value := range []string{organization, repository, teamID, robotID} {

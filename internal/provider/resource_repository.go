@@ -64,7 +64,7 @@ func (r *repositoryResource) Create(ctx context.Context, req resource.CreateRequ
 		resp.Diagnostics.AddError("Unable to check repository", err.Error())
 		return
 	}
-	if err := r.client.PutRepository(ctx, data.Organization.ValueString(), data.Name.ValueString(), data.Public.ValueBool(), data.Publish.ValueBool()); err != nil {
+	if err := r.client.PutRepository(upbound.WithCreateIntent(ctx), data.Organization.ValueString(), data.Name.ValueString(), data.Public.ValueBool(), data.Publish.ValueBool()); err != nil {
 		resp.Diagnostics.AddError("Unable to create repository", err.Error())
 		return
 	}

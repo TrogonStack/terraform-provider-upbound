@@ -2,6 +2,13 @@ package upbound
 
 import "context"
 
-func WithCreateIntent(ctx context.Context) context.Context { return ctx }
+type createIntentKey struct{}
 
-func IsCreateIntent(context.Context) bool { return false }
+func WithCreateIntent(ctx context.Context) context.Context {
+	return context.WithValue(ctx, createIntentKey{}, true)
+}
+
+func IsCreateIntent(ctx context.Context) bool {
+	create, _ := ctx.Value(createIntentKey{}).(bool)
+	return create
+}

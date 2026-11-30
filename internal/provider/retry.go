@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/TrogonStack/terraform-provider-upbound/internal/upbound"
 	"github.com/hashicorp/go-retryablehttp"
 )
 
@@ -45,6 +46,9 @@ func newRetryableClient(base http.RoundTripper) *http.Client {
 func retryPolicy(ctx context.Context, resp *http.Response, err error) (bool, error) {
 	if ctx.Err() != nil {
 		return false, ctx.Err()
+	}
+	if upbound.IsCreateIntent(ctx) {
+		return false, nil
 	}
 	if method, _ := ctx.Value(requestMethodKey{}).(string); method == http.MethodPost {
 		return false, nil

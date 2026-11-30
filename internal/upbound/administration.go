@@ -355,6 +355,9 @@ func (c *Client) GetRepositoryPermission(ctx context.Context, organization, team
 		}
 		query := url.Values{"page": {strconv.Itoa(page)}, "size": {"100"}}
 		if err := c.request(ctx, http.MethodGet, resourcePath+"?"+query.Encode(), nil, &response); err != nil {
+			if IsNotFound(err) {
+				return RepositoryPermission{}, &APIError{StatusCode: http.StatusNotFound, Operation: "permission inventory read"}
+			}
 			return RepositoryPermission{}, err
 		}
 		if response.Permissions == nil || response.Page == nil || *response.Page != page || response.Size == nil || *response.Size < 0 || response.Count == nil || *response.Count < 0 || len(*response.Permissions) > *response.Size {

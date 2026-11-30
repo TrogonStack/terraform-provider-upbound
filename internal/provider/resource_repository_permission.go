@@ -57,7 +57,7 @@ func (r *repositoryPermissionResource) Create(ctx context.Context, req resource.
 		resp.Diagnostics.AddError("Unable to check repository permission", err.Error())
 		return
 	}
-	if err := r.client.PutRepositoryPermission(ctx, data.Organization.ValueString(), data.TeamID.ValueString(), data.Repository.ValueString(), data.Role.ValueString()); err != nil {
+	if err := r.client.PutRepositoryPermission(upbound.WithCreateIntent(ctx), data.Organization.ValueString(), data.TeamID.ValueString(), data.Repository.ValueString(), data.Role.ValueString()); err != nil {
 		resp.Diagnostics.AddError("Unable to create repository permission", err.Error())
 		return
 	}
