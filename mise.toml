@@ -1,5 +1,7 @@
 [tools]
 go = "1.26"
+terraform = "1.17.2"
+opentofu = "1.13.10"
 golangci-lint = "2.12"
 goreleaser = "2"
 "go:github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs" = "0.25"
@@ -18,7 +20,7 @@ run = "golangci-lint run --fix ./..."
 
 [tasks.test]
 description = "run unit tests"
-run = "go test -count=1 -cover -skip TestLive ./..."
+run = "go test -count=1 -cover -skip 'TestLive|TestCLI' ./..."
 env = { TF_ACC = "1" }
 
 [tasks."test:live"]
@@ -46,3 +48,8 @@ run = "tfplugindocs generate --provider-name upbound"
 [tasks.release]
 description = "build and publish release artifacts for the current tag"
 run = "goreleaser release --clean"
+
+[tasks."test:cli"]
+description = "run Terraform or OpenTofu lifecycle tests against local HTTP fixtures"
+run = "go test ./internal/provider -run TestCLI -v -count=1 -timeout 15m"
+env = { TF_ACC = "1" }
