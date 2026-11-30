@@ -2,6 +2,10 @@ package provider
 
 import (
 	"context"
+	"strings"
+
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 
 	"github.com/TrogonStack/terraform-provider-upbound/internal/upbound"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -31,24 +35,40 @@ func (r *resourceBase) Configure(_ context.Context, req resource.ConfigureReques
 	r.client = client
 }
 
-func (r *resourceBase) Create(_ context.Context, _ resource.CreateRequest, resp *resource.CreateResponse) {
-	resp.Diagnostics.AddError("Resource behavior unavailable", "This operation has not been implemented.")
-}
-
-func (r *resourceBase) Read(_ context.Context, _ resource.ReadRequest, resp *resource.ReadResponse) {
-	resp.Diagnostics.AddError("Resource behavior unavailable", "This operation has not been implemented.")
+func (r *resourceBase) ready(diagnostics *diag.Diagnostics) bool {
+	if r.client == nil {
+		diagnostics.AddError("Provider not configured", "Configure the Upbound provider before managing resources.")
+		return false
+	}
+	return true
 }
 
 func (r *resourceBase) Update(_ context.Context, _ resource.UpdateRequest, resp *resource.UpdateResponse) {
-	resp.Diagnostics.AddError("Resource behavior unavailable", "This operation has not been implemented.")
+	resp.Diagnostics.AddError("Replacement required", "The Upbound API cannot update this resource. Changes to its configured attributes require replacement.")
 }
 
-func (r *resourceBase) Delete(_ context.Context, _ resource.DeleteRequest, resp *resource.DeleteResponse) {
-	resp.Diagnostics.AddError("Resource behavior unavailable", "This operation has not been implemented.")
-}
-
-func (r *resourceBase) ImportState(_ context.Context, _ resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resp.Diagnostics.AddError("Resource behavior unavailable", "This operation has not been implemented.")
+func importIdentity(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse, format string, attributes []string, idIndex int) {
+	parts := strings.Split(req.ID, "/")
+	if len(parts) != len(attributes) {
+		resp.Diagnostics.AddError("Invalid import identifier", "Use the format "+format+".")
+		return
+	}
+	for _, part := range parts {
+		if part == "" || part == "." || part == ".." || strings.ContainsAny(part, "\\?#%\x00\r\n\t") {
+			resp.Diagnostics.AddError("Invalid import identifier", "Use the format "+format+" with nonempty identifiers.")
+			return
+		}
+	}
+	identifier := req.ID
+	if idIndex >= 0 {
+		identifier = parts[idIndex]
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), identifier)...)
+	for index, attribute := range attributes {
+		if attribute != "id" {
+			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(attribute), parts[index])...)
+		}
+	}
 }
 
 func resourceID() schema.StringAttribute {
