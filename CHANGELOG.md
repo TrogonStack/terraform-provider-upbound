@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0](https://github.com/TrogonStack/terraform-provider-upbound/compare/v0.1.0...v0.2.0) (2026-12-01)
+
+
+### Features
+
+* **provider:** manage organizations and human memberships ([#7](https://github.com/TrogonStack/terraform-provider-upbound/issues/7)) ([013d16f](https://github.com/TrogonStack/terraform-provider-upbound/commit/013d16f42704a587771fdc70e378a1b697426f50))
+
+
+### Bug Fixes
+
+* **registry:** classify Upbound as Cloud Automation ([#5](https://github.com/TrogonStack/terraform-provider-upbound/issues/5)) ([8d38759](https://github.com/TrogonStack/terraform-provider-upbound/commit/8d38759bb9c17b85adbf84564f6ff4d809d5da9b))
+
 ## 0.1.0 (2026-11-30)
 
 
