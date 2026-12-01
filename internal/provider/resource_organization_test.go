@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/TrogonStack/terraform-provider-upbound/internal/upbound"
@@ -261,5 +262,68 @@ func TestOrganizationResourceProtocolReadFailsClosed(t *testing.T) {
 			}
 			p.requireEqualState(t, kind, state, result.NewState)
 		})
+	}
+}
+
+func TestOrganizationResourceProtocolRejectsKnownCreationIdentity(t *testing.T) {
+	var detailReads, posts atomic.Int32
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/v1/login" {
+			http.SetCookie(w, &http.Cookie{Name: "SID", Value: "organization-fixture", Path: "/"})
+			_, _ = w.Write([]byte(`{}`))
+			return
+		}
+		if r.Method == http.MethodGet && r.URL.Path == "/v1/organizations" {
+			_, _ = w.Write([]byte(`[{"id":7,"name":"existing"}]`))
+			return
+		}
+		if r.Method == http.MethodPost && r.URL.Path == "/v1/organizations" {
+			posts.Add(1)
+			_, _ = w.Write([]byte(`{"id":7}`))
+			return
+		}
+		detailReads.Add(1)
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":"private-organization-error"}`))
+	}))
+	defer endpoint.Close()
+	p := organizationProtocol(t, endpoint.URL)
+	kind := "upbound_organization"
+	configuration := p.value(t, kind, map[string]any{"name": "widgets", "display_name": "Widgets"})
+	prior := p.value(t, kind, nil)
+	planned, err := p.server.PlanResourceChange(t.Context(), &tfprotov6.PlanResourceChangeRequest{TypeName: kind, PriorState: prior, Config: configuration, ProposedNewState: p.value(t, kind, map[string]any{"id": tftypes.UnknownValue, "name": "widgets", "display_name": "Widgets"})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireProtocolDiagnostics(t, planned.Diagnostics)
+	applied, err := p.server.ApplyResourceChange(t.Context(), &tfprotov6.ApplyResourceChangeRequest{TypeName: kind, PriorState: prior, Config: configuration, PlannedState: planned.PlannedState})
+	if err != nil {
+		t.Fatal(err)
+	}
+	failures := 0
+	for _, diagnostic := range applied.Diagnostics {
+		if diagnostic.Severity == tfprotov6.DiagnosticSeverityError {
+			failures++
+		}
+		if strings.Contains(diagnostic.Detail, "private-organization-error") {
+			t.Fatal("ownership rejection exposed private response diagnostics")
+		}
+	}
+	if failures == 0 {
+		t.Fatal("create accepted a preflight-known foreign organization identity")
+	}
+	if applied.NewState != nil && !p.decoded(t, kind, applied.NewState).IsNull() {
+		var attributes map[string]tftypes.Value
+		if err := p.decoded(t, kind, applied.NewState).As(&attributes); err != nil {
+			t.Fatal(err)
+		}
+		id := attributes["id"]
+		if id.IsKnown() && !id.IsNull() {
+			t.Fatal("Terraform state adopted a preflight-known foreign organization identity")
+		}
+	}
+	if posts.Load() != 1 || detailReads.Load() != 0 {
+		t.Fatal("create read or adopted a preflight-known organization identity")
 	}
 }

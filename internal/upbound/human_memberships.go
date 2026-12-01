@@ -8,6 +8,54 @@ import (
 	"strings"
 )
 
+type organizationMembershipGate struct {
+	token      chan struct{}
+	references int
+}
+
+func (c *Client) lockOrganizationMembership(ctx context.Context, organization string) (func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if _, err := path(organization); err != nil {
+		return nil, err
+	}
+	c.membershipMu.Lock()
+	if c.membershipLocks == nil {
+		c.membershipLocks = make(map[string]*organizationMembershipGate)
+	}
+	gate := c.membershipLocks[organization]
+	if gate == nil {
+		gate = &organizationMembershipGate{token: make(chan struct{}, 1)}
+		c.membershipLocks[organization] = gate
+	}
+	gate.references++
+	c.membershipMu.Unlock()
+	releaseReference := func() {
+		c.membershipMu.Lock()
+		defer c.membershipMu.Unlock()
+		gate.references--
+		if gate.references == 0 {
+			delete(c.membershipLocks, organization)
+		}
+	}
+	select {
+	case gate.token <- struct{}{}:
+		if err := ctx.Err(); err != nil {
+			<-gate.token
+			releaseReference()
+			return nil, err
+		}
+		return func() {
+			<-gate.token
+			releaseReference()
+		}, nil
+	case <-ctx.Done():
+		releaseReference()
+		return nil, ctx.Err()
+	}
+}
+
 type HumanMember struct {
 	UserID int64
 	Role   string
@@ -157,6 +205,11 @@ func (c *Client) PutOrganizationMember(ctx context.Context, organization string,
 	if !validHumanRole(role) {
 		return errors.New("upbound membership permission must be owner or member")
 	}
+	unlock, err := c.lockOrganizationMembership(ctx, organization)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	memberPath, err := c.organizationMemberPath(ctx, organization, userID)
 	if err != nil {
 		return err
@@ -168,6 +221,11 @@ func (c *Client) PutOrganizationMember(ctx context.Context, organization string,
 }
 
 func (c *Client) DeleteOrganizationMember(ctx context.Context, organization string, userID int64) error {
+	unlock, err := c.lockOrganizationMembership(ctx, organization)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	memberPath, err := c.organizationMemberPath(ctx, organization, userID)
 	if err != nil {
 		return err

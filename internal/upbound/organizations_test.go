@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/TrogonStack/terraform-provider-upbound/internal/upbound"
@@ -137,5 +138,59 @@ func TestOrganizationClientCreateFailsClosedOnInventoryAndRetainsCreatedIdentity
 	created, err := client.CreateOrganization(t.Context(), "widgets", "Widgets")
 	if err == nil || created.ID != "7" || strings.Contains(err.Error(), "private-organization-error") {
 		t.Fatal("creation failure lost identity or leaked remote diagnostics")
+	}
+}
+
+func TestOrganizationClientRejectsKnownCreationIdentity(t *testing.T) {
+	var detailReads, posts atomic.Int32
+	client := newFixtureClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/login" {
+			login(t, w, r, "organization-session")
+			return
+		}
+		if r.Method == http.MethodGet && r.URL.Path == "/v1/organizations" {
+			_, _ = fmt.Fprint(w, `[{"id":7,"name":"existing"}]`)
+			return
+		}
+		if r.Method == http.MethodPost && r.URL.Path == "/v1/organizations" {
+			posts.Add(1)
+			_, _ = fmt.Fprint(w, `{"id":7}`)
+			return
+		}
+		detailReads.Add(1)
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = fmt.Fprint(w, `{"error":"private-organization-error"}`)
+	})
+	created, err := client.CreateOrganization(t.Context(), "widgets", "Widgets")
+	if err == nil || created.ID != "" {
+		t.Fatal("create retained a preflight-known foreign organization identity")
+	}
+	if posts.Load() != 1 || detailReads.Load() != 0 {
+		t.Fatal("create read or adopted a preflight-known organization identity")
+	}
+	if strings.Contains(err.Error(), "private-organization-error") {
+		t.Fatal("ownership rejection exposed private response diagnostics")
+	}
+}
+
+func TestOrganizationClientRejectsForeignCreatedName(t *testing.T) {
+	client := newFixtureClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/login" {
+			login(t, w, r, "organization-session")
+			return
+		}
+		if r.Method == http.MethodGet && r.URL.Path == "/v1/organizations" {
+			_, _ = fmt.Fprint(w, `[]`)
+			return
+		}
+		if r.Method == http.MethodPost && r.URL.Path == "/v1/organizations" {
+			_, _ = fmt.Fprint(w, `{"id":7}`)
+			return
+		}
+		_, _ = fmt.Fprint(w, `{"id":7,"name":"different","displayName":"Different"}`)
+	})
+	created, err := client.CreateOrganization(t.Context(), "widgets", "Widgets")
+	if err == nil || created.ID != "" {
+		t.Fatal("create retained an organization whose observed name contradicts the requested identity")
 	}
 }

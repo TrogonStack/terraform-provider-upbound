@@ -27,13 +27,15 @@ type Config struct {
 }
 
 type Client struct {
-	endpoint  string
-	token     string
-	identity  string
-	http      *http.Client
-	mu        sync.RWMutex
-	session   string
-	loginGate chan struct{}
+	endpoint        string
+	token           string
+	identity        string
+	http            *http.Client
+	mu              sync.RWMutex
+	session         string
+	loginGate       chan struct{}
+	membershipMu    sync.Mutex
+	membershipLocks map[string]*organizationMembershipGate
 }
 
 type SuccessfulResponseError struct {

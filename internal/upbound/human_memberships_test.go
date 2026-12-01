@@ -1,12 +1,15 @@
 package upbound_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/TrogonStack/terraform-provider-upbound/internal/upbound"
 )
@@ -236,5 +239,148 @@ func TestHumanMembershipSuccessfulResponseFailureClassification(t *testing.T) {
 				t.Fatal("response classification exposed private body")
 			}
 		})
+	}
+}
+
+type ownerRaceFixture struct {
+	mu          sync.Mutex
+	roles       map[int64]map[int64]string
+	requests    int
+	writes      int
+	entered     chan struct{}
+	release     chan struct{}
+	releaseOnce sync.Once
+}
+
+func newOwnerRaceFixture(t *testing.T) (*ownerRaceFixture, *upbound.Client) {
+	t.Helper()
+	f := &ownerRaceFixture{roles: map[int64]map[int64]string{7: {42: "owner", 43: "owner"}, 8: {44: "owner", 45: "owner"}}, entered: make(chan struct{}), release: make(chan struct{})}
+	t.Cleanup(f.unblock)
+	client := newFixtureClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/login" {
+			login(t, w, r, "session-fixture")
+			return
+		}
+		f.mu.Lock()
+		f.requests++
+		f.mu.Unlock()
+		if r.URL.Path == "/v1/organizations" {
+			_, _ = w.Write([]byte(`[{"id":7,"name":"widgets"},{"id":8,"name":"gadgets"}]`))
+			return
+		}
+		var organization, user int64
+		if _, err := fmt.Sscanf(r.URL.Path, "/v1/organizations/%d/members/%d", &organization, &user); err != nil {
+			if _, err := fmt.Sscanf(r.URL.Path, "/v1/organizations/%d/members", &organization); err != nil {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+		}
+		if r.Method == http.MethodGet {
+			f.mu.Lock()
+			members := make([]map[string]any, 0, len(f.roles[organization]))
+			for id, role := range f.roles[organization] {
+				members = append(members, map[string]any{"user": map[string]any{"id": id}, "permission": role})
+			}
+			f.mu.Unlock()
+			_ = json.NewEncoder(w).Encode(members)
+			return
+		}
+		if organization == 7 && user == 42 {
+			close(f.entered)
+			select {
+			case <-f.release:
+			case <-r.Context().Done():
+				return
+			}
+		}
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.writes++
+		if r.Method == http.MethodDelete {
+			delete(f.roles[organization], user)
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		var body struct {
+			Permission string `json:"permission"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		f.roles[organization][user] = body.Permission
+		_ = json.NewEncoder(w).Encode(map[string]any{"user": map[string]any{"id": user}, "permission": body.Permission})
+	})
+	return f, client
+}
+func (f *ownerRaceFixture) unblock()          { f.releaseOnce.Do(func() { close(f.release) }) }
+func (f *ownerRaceFixture) requestCount() int { f.mu.Lock(); defer f.mu.Unlock(); return f.requests }
+func ownerChange(ctx context.Context, c *upbound.Client, organization string, user int64, operation string) error {
+	if operation == "delete" {
+		return c.DeleteOrganizationMember(ctx, organization, user)
+	}
+	return c.PutOrganizationMember(ctx, organization, user, "member")
+}
+func startHeldOwnerChange(t *testing.T, f *ownerRaceFixture, c *upbound.Client, operation string) <-chan error {
+	t.Helper()
+	result := make(chan error, 1)
+	go func() { result <- ownerChange(t.Context(), c, "widgets", 42, operation) }()
+	select {
+	case <-f.entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("first owner mutation never reached the fixture")
+	}
+	return result
+}
+
+func TestHumanMembershipSerializesOwnerInventoryAndMutation(t *testing.T) {
+	for _, first := range []string{"demote", "delete"} {
+		for _, second := range []string{"demote", "delete"} {
+			t.Run(first+"/"+second, func(t *testing.T) {
+				f, client := newOwnerRaceFixture(t)
+				firstResult := startHeldOwnerChange(t, f, client, first)
+				before := f.requestCount()
+				ctx, cancel := context.WithTimeout(t.Context(), 150*time.Millisecond)
+				defer cancel()
+				err := ownerChange(ctx, client, "widgets", 43, second)
+				during := f.requestCount()
+				f.unblock()
+				if firstErr := <-firstResult; firstErr != nil {
+					t.Fatal(firstErr)
+				}
+				if !errors.Is(err, context.DeadlineExceeded) || during != before {
+					t.Fatal("overlapping owner mutation reached server while first mutation was in flight")
+				}
+				if err := ownerChange(t.Context(), client, "widgets", 43, second); err == nil {
+					t.Fatal("remaining organization owner was modified")
+				}
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				owners := 0
+				for _, role := range f.roles[7] {
+					if role == "owner" {
+						owners++
+					}
+				}
+				if owners != 1 || f.writes != 1 {
+					t.Fatal("organization owner guarantee did not survive concurrent changes")
+				}
+			})
+		}
+	}
+}
+
+func TestHumanMembershipOwnerLocksKeepOtherOrganizationsConcurrent(t *testing.T) {
+	f, client := newOwnerRaceFixture(t)
+	firstResult := startHeldOwnerChange(t, f, client, "demote")
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	err := client.PutOrganizationMember(ctx, "gadgets", 44, "member")
+	f.unblock()
+	if firstErr := <-firstResult; firstErr != nil {
+		t.Fatal(firstErr)
+	}
+	if err != nil {
+		t.Fatal("one organization's mutation blocked a different organization")
 	}
 }

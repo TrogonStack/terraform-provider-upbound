@@ -62,13 +62,16 @@ func (c *Client) CreateOrganization(ctx context.Context, name, displayName strin
 	if created.ID <= 0 {
 		return Organization{}, errors.New("upbound organization creation returned no valid identity")
 	}
+	if seenIDs[created.ID] {
+		return Organization{}, errors.New("upbound organization creation returned an existing identity")
+	}
 	identity := Organization{ID: strconv.FormatInt(created.ID, 10)}
 	observed, err := c.GetOrganization(ctx, identity.ID)
 	if err != nil {
 		return identity, err
 	}
 	if observed.Name != name {
-		return identity, errors.New("upbound organization creation returned an unexpected identity")
+		return Organization{}, errors.New("upbound organization creation returned an unexpected identity")
 	}
 	return observed, nil
 }
