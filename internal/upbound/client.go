@@ -27,13 +27,24 @@ type Config struct {
 }
 
 type Client struct {
-	endpoint  string
-	token     string
-	identity  string
-	http      *http.Client
-	mu        sync.RWMutex
-	session   string
-	loginGate chan struct{}
+	endpoint        string
+	token           string
+	identity        string
+	http            *http.Client
+	mu              sync.RWMutex
+	session         string
+	loginGate       chan struct{}
+	membershipMu    sync.Mutex
+	membershipLocks map[string]*organizationMembershipGate
+}
+
+type SuccessfulResponseError struct {
+	StatusCode int
+	Operation  string
+}
+
+func (e *SuccessfulResponseError) Error() string {
+	return fmt.Sprintf("upbound %s response was invalid after HTTP %d", e.Operation, e.StatusCode)
 }
 
 type APIError struct {
@@ -226,10 +237,10 @@ func (c *Client) request(ctx context.Context, method, path string, body, result 
 		data, readErr := io.ReadAll(io.LimitReader(response.Body, maximumResponseSize+1))
 		_ = response.Body.Close()
 		if readErr != nil || len(data) > maximumResponseSize {
-			return errors.New("unable to read bounded Upbound response")
+			return &SuccessfulResponseError{StatusCode: response.StatusCode, Operation: method}
 		}
 		if err := json.Unmarshal(data, result); err != nil {
-			return errors.New("upbound returned an invalid response")
+			return &SuccessfulResponseError{StatusCode: response.StatusCode, Operation: method}
 		}
 		return nil
 	}

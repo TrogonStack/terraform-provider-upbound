@@ -1,6 +1,6 @@
 # Terraform provider for Upbound
 
-Manage Upbound package repositories, teams, robots, team memberships and repository permissions with Terraform or OpenTofu.
+Manage Upbound organizations, human memberships, package repositories, teams, robots and repository permissions with Terraform or OpenTofu.
 
 ## Configuration
 
@@ -24,11 +24,16 @@ Publishing robot tokens grant package registry access. Management authentication
 
 | Resource | Managed object |
 |---|---|
+| `upbound_organization` | Organization identity and display name |
+| `upbound_organization_member` | An accepted human member and their organization role; import required |
+| `upbound_team_member` | One human-to-team relationship and its role |
 | `upbound_repository` | Package repository visibility and Marketplace publishing settings |
 | `upbound_team` | Organization team |
 | `upbound_robot` | Robot account metadata |
 | `upbound_robot_team_membership` | One robot-to-team relationship |
 | `upbound_repository_permission` | One team's permission on a package repository |
+
+Organization members must accept their Upbound invitation before their membership can be imported. This provider does not send invitations or create human accounts. Use `prevent_destroy` on adopted organizations and owner memberships. Organization billing and subscription settings stay outside these resources.
 
 Import existing objects before applying configuration that adopts them. Relationship resources own only their declared membership or permission. Schema documentation describes each import identifier and the attributes that require replacement.
 
@@ -46,6 +51,16 @@ With `UPBOUND_TOKEN` and `UPBOUND_LIVE_ORGANIZATION` supplied through the proces
 TF_ACC=1 UPBOUND_LIVE_MUTATIONS=1 mise exec -- go test ./internal/provider \
   -run '^TestLive_TemporaryRepositoryAndRobotLifecycle$' -v -count=1 -timeout 20m
 ```
+
+The read-only organization import check uses an existing organization and accepted member. Set
+`TF_ACC=1`, `UPBOUND_LIVE_ORGANIZATION`, `UPBOUND_LIVE_ORGANIZATION_ID`,
+`UPBOUND_LIVE_USER_ID`, and `UPBOUND_TOKEN`, then run:
+
+```sh
+mise exec -- go test ./internal/provider -run '^TestLive_ExistingOrganizationImportRead$' -v -count=1
+```
+
+This check imports and refreshes the selected objects without creating, updating or deleting them.
 
 ## Release verification
 

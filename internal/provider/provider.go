@@ -32,7 +32,7 @@ func (p *upboundProvider) Metadata(_ context.Context, _ provider.MetadataRequest
 
 func (p *upboundProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manage Upbound repositories, teams, robots and repository access.",
+		MarkdownDescription: "Manage Upbound organizations, human memberships, repositories, teams, robots and repository access.",
 		Attributes: map[string]schema.Attribute{
 			"token": schema.StringAttribute{
 				Optional:            true,
@@ -92,6 +92,9 @@ func (p *upboundProvider) Configure(ctx context.Context, req provider.ConfigureR
 
 func (p *upboundProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
+		newOrganizationResource,
+		newOrganizationMemberResource,
+		newTeamMemberResource,
 		newRepositoryResource,
 		newTeamResource,
 		newRobotResource,

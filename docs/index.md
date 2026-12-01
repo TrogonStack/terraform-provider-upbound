@@ -1,12 +1,12 @@
 ---
 page_title: "upbound Provider"
 description: |-
-  Manage Upbound repositories, teams, robots and repository access.
+  Manage Upbound organizations, human memberships, repositories, teams, robots and repository access.
 ---
 
 # upbound Provider
 
-Manage Upbound repositories, teams, robots and repository access.
+Manage Upbound organizations, human memberships, repositories, teams, robots and repository access.
 
 ## Example usage
 

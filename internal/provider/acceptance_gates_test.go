@@ -18,6 +18,7 @@ func TestAcceptanceOptInRequiresConfiguration(t *testing.T) {
 	}{
 		{"TestLive_RepositoryImportRead", false},
 		{"TestLive_ExistingPublishingAccessImportRead", false},
+		{"TestLive_ExistingOrganizationImportRead", false},
 		{"TestLive_TemporaryManagementLifecycle", true},
 		{"TestLive_TemporaryRepositoryAndRobotLifecycle", true},
 	}

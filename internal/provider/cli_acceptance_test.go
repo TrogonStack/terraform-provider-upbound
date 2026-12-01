@@ -69,6 +69,8 @@ func acceptanceConfig(t *testing.T, endpoint, resourceName string, values map[st
 			value = strconv.Quote(configured)
 		case bool:
 			value = strconv.FormatBool(configured)
+		case int64:
+			value = strconv.FormatInt(configured, 10)
 		default:
 			t.Fatal("acceptance fixture contains an unsupported configuration type")
 		}
