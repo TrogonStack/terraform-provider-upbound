@@ -23,6 +23,9 @@ func TestManagementResourceProtocolSchemas(t *testing.T) {
 		}
 	}
 	resources := []string{
+		"upbound_organization",
+		"upbound_organization_member",
+		"upbound_team_member",
 		"upbound_repository",
 		"upbound_team",
 		"upbound_robot",
