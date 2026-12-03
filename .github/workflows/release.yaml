@@ -40,21 +40,21 @@ jobs:
       - name: Google Cloud auth
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
-          project_id: ${{ vars.RELEASER_PROJECT_ID }}
-          workload_identity_provider: ${{ vars.RELEASER_WORKLOAD_IDENTITY_PROVIDER }}
+          project_id: ${{ secrets.RELEASER_PROJECT_ID }}
+          workload_identity_provider: ${{ secrets.RELEASER_WORKLOAD_IDENTITY_PROVIDER }}
 
       - name: Releaser key
         id: releaser_key
         uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 # v3.0.0
         with:
           secrets: |-
-            private_key:${{ vars.RELEASER_PRIVATE_KEY_SECRET }}
+            private_key:${{ secrets.RELEASER_PRIVATE_KEY_SECRET }}
 
       - name: Releaser token
         id: releaser
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          client-id: ${{ vars.RELEASER_APP_CLIENT_ID }}
+          client-id: ${{ secrets.RELEASER_APP_CLIENT_ID }}
           private-key: ${{ steps.releaser_key.outputs.private_key }}
           permission-contents: write
           permission-pull-requests: write
@@ -75,7 +75,7 @@ jobs:
       contents: write
       id-token: write
     env:
-      GPG_FINGERPRINT: ${{ vars.RELEASE_SIGNING_FINGERPRINT }}
+      GPG_FINGERPRINT: ${{ secrets.RELEASE_SIGNING_FINGERPRINT }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,9 +86,9 @@ jobs:
       - run: mise run build
       - name: Validate signing configuration
         env:
-          SIGNING_PROJECT_ID: ${{ vars.RELEASE_SIGNING_PROJECT_ID }}
-          SIGNING_IDENTITY_PROVIDER: ${{ vars.RELEASE_SIGNING_WORKLOAD_IDENTITY_PROVIDER }}
-          SIGNING_PRIVATE_KEY_SECRET: ${{ vars.RELEASE_SIGNING_PRIVATE_KEY_SECRET }}
+          SIGNING_PROJECT_ID: ${{ secrets.RELEASE_SIGNING_PROJECT_ID }}
+          SIGNING_IDENTITY_PROVIDER: ${{ secrets.RELEASE_SIGNING_WORKLOAD_IDENTITY_PROVIDER }}
+          SIGNING_PRIVATE_KEY_SECRET: ${{ secrets.RELEASE_SIGNING_PRIVATE_KEY_SECRET }}
         run: |
           for name in SIGNING_PROJECT_ID SIGNING_IDENTITY_PROVIDER SIGNING_PRIVATE_KEY_SECRET GPG_FINGERPRINT; do
             if [[ -z "${!name}" ]]; then
@@ -99,14 +99,14 @@ jobs:
       - name: Authenticate signing identity
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
-          project_id: ${{ vars.RELEASE_SIGNING_PROJECT_ID }}
-          workload_identity_provider: ${{ vars.RELEASE_SIGNING_WORKLOAD_IDENTITY_PROVIDER }}
+          project_id: ${{ secrets.RELEASE_SIGNING_PROJECT_ID }}
+          workload_identity_provider: ${{ secrets.RELEASE_SIGNING_WORKLOAD_IDENTITY_PROVIDER }}
       - name: Load signing key
         id: signing_key
         uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 # v3.0.0
         with:
           secrets: |-
-            private_key:${{ vars.RELEASE_SIGNING_PRIVATE_KEY_SECRET }}
+            private_key:${{ secrets.RELEASE_SIGNING_PRIVATE_KEY_SECRET }}
       - name: Import signing key
         env:
           GPG_PRIVATE_KEY: ${{ steps.signing_key.outputs.private_key }}
@@ -146,19 +146,19 @@ jobs:
       - name: Authenticate Releaser identity
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
-          project_id: ${{ vars.RELEASER_PROJECT_ID }}
-          workload_identity_provider: ${{ vars.RELEASER_WORKLOAD_IDENTITY_PROVIDER }}
+          project_id: ${{ secrets.RELEASER_PROJECT_ID }}
+          workload_identity_provider: ${{ secrets.RELEASER_WORKLOAD_IDENTITY_PROVIDER }}
       - name: Read Releaser key
         id: releaser_key
         uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 # v3.0.0
         with:
           secrets: |-
-            private_key:${{ vars.RELEASER_PRIVATE_KEY_SECRET }}
+            private_key:${{ secrets.RELEASER_PRIVATE_KEY_SECRET }}
       - name: Create repository-scoped Releaser token
         id: releaser
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          client-id: ${{ vars.RELEASER_APP_CLIENT_ID }}
+          client-id: ${{ secrets.RELEASER_APP_CLIENT_ID }}
           private-key: ${{ steps.releaser_key.outputs.private_key }}
           permission-contents: write
           permission-pull-requests: write
@@ -186,16 +186,16 @@ jobs:
       contents: read
       id-token: write
     env:
-      GPG_FINGERPRINT: ${{ vars.RELEASE_SIGNING_FINGERPRINT }}
+      GPG_FINGERPRINT: ${{ secrets.RELEASE_SIGNING_FINGERPRINT }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Validate signing verification configuration
         env:
-          SIGNING_PROJECT_ID: ${{ vars.RELEASE_SIGNING_PROJECT_ID }}
-          SIGNING_IDENTITY_PROVIDER: ${{ vars.RELEASE_SIGNING_WORKLOAD_IDENTITY_PROVIDER }}
-          SIGNING_PRIVATE_KEY_SECRET: ${{ vars.RELEASE_SIGNING_PRIVATE_KEY_SECRET }}
+          SIGNING_PROJECT_ID: ${{ secrets.RELEASE_SIGNING_PROJECT_ID }}
+          SIGNING_IDENTITY_PROVIDER: ${{ secrets.RELEASE_SIGNING_WORKLOAD_IDENTITY_PROVIDER }}
+          SIGNING_PRIVATE_KEY_SECRET: ${{ secrets.RELEASE_SIGNING_PRIVATE_KEY_SECRET }}
         run: |
           for name in SIGNING_PROJECT_ID SIGNING_IDENTITY_PROVIDER SIGNING_PRIVATE_KEY_SECRET GPG_FINGERPRINT; do
             if [[ -z "${!name}" ]]; then
@@ -210,8 +210,8 @@ jobs:
       - name: Authenticate signing identity
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
-          project_id: ${{ vars.RELEASE_SIGNING_PROJECT_ID }}
-          workload_identity_provider: ${{ vars.RELEASE_SIGNING_WORKLOAD_IDENTITY_PROVIDER }}
+          project_id: ${{ secrets.RELEASE_SIGNING_PROJECT_ID }}
+          workload_identity_provider: ${{ secrets.RELEASE_SIGNING_WORKLOAD_IDENTITY_PROVIDER }}
       - name: Verify source checkout remains clean after authentication
         run: |
           checkout_status="$(git status --porcelain --untracked-files=all)"
@@ -224,7 +224,7 @@ jobs:
         uses: google-github-actions/get-secretmanager-secrets@bc9c54b29fdffb8a47776820a7d26e77b379d262 # v3.0.0
         with:
           secrets: |-
-            private_key:${{ vars.RELEASE_SIGNING_PRIVATE_KEY_SECRET }}
+            private_key:${{ secrets.RELEASE_SIGNING_PRIVATE_KEY_SECRET }}
       - name: Import verification signing key
         env:
           GPG_PRIVATE_KEY: ${{ steps.signing_key.outputs.private_key }}
